@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../models/product.dart';
+import 'coupon.dart';
 
 /// カート内の1行（商品と数量）。
 class CartItem {
@@ -58,6 +59,56 @@ class Cart extends ChangeNotifier {
 
   void remove(String productId) {
     if (_items.remove(productId) != null) notifyListeners();
+  }
+
+  // ---- クーポン ----
+
+  Coupon? _appliedCoupon;
+
+  /// 利用済みの初回限定クーポンのコード。
+  final Set<String> _usedFirstUseCodes = {};
+
+  /// 適用中のクーポン。
+  Coupon? get appliedCoupon => _appliedCoupon;
+
+  /// 適用中クーポンを現在のカート内容で評価した結果。
+  /// 適用後に数量変更などで条件を満たさなくなった場合は失敗（割引0円）になる。
+  CouponResult? get couponResult => _appliedCoupon?.evaluate(items);
+
+  /// 割引額（円）。
+  int get discount => couponResult?.discount ?? 0;
+
+  /// 割引後の最終支払金額（円）。
+  int get finalPrice => totalPrice - discount;
+
+  /// クーポンコードを適用する。成功なら null、失敗ならエラーメッセージを返す。
+  /// 失敗時は適用中のクーポンを変更しない。
+  String? applyCoupon(String input) {
+    if (input.trim().isEmpty) return 'クーポンコードを入力してください';
+
+    final coupon = Coupon.fromCode(input);
+    if (coupon == null) return '「${input.trim()}」は無効なクーポンコードです';
+    if (coupon.code == _appliedCoupon?.code) {
+      return '${coupon.code}はすでに適用されています';
+    }
+    if (coupon.isFirstUseOnly && _usedFirstUseCodes.contains(coupon.code)) {
+      return '${coupon.code}は初回利用時のみ有効です（すでに利用済みです）';
+    }
+
+    final result = coupon.evaluate(items);
+    if (!result.isValid) return result.error;
+
+    if (coupon.isFirstUseOnly) _usedFirstUseCodes.add(coupon.code);
+    _appliedCoupon = coupon;
+    notifyListeners();
+    return null;
+  }
+
+  /// 適用中のクーポンを外す。
+  void removeCoupon() {
+    if (_appliedCoupon == null) return;
+    _appliedCoupon = null;
+    notifyListeners();
   }
 }
 

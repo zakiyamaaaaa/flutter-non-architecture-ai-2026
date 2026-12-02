@@ -42,6 +42,78 @@ void main() {
     });
   });
 
+  group('クーポン', () {
+    const food = Product(
+      id: 'F',
+      name: '食品',
+      price: 1000,
+      category: ProductCategory.food,
+      stock: 10,
+    );
+    const book = Product(
+      id: 'B',
+      name: '本',
+      price: 1500,
+      category: ProductCategory.book,
+      stock: 10,
+    );
+
+    Cart cartWith(Map<Product, int> items) {
+      final cart = Cart();
+      items.forEach((product, qty) {
+        for (var i = 0; i < qty; i++) {
+          cart.add(product);
+        }
+      });
+      return cart;
+    }
+
+    test('SAVE10: 3,000円以上で書籍以外を10%割引', () {
+      final cart = cartWith({food: 2, book: 1}); // 2,000 + 1,500 = 3,500
+      expect(cart.applyCoupon(' save10 '), isNull);
+      expect(cart.discount, 200);
+      expect(cart.finalPrice, 3300);
+    });
+
+    test('SAVE10: 3,000円未満はエラー', () {
+      final cart = cartWith({food: 2});
+      expect(cart.applyCoupon('SAVE10'), contains('¥3,000以上'));
+      expect(cart.appliedCoupon, isNull);
+      expect(cart.finalPrice, 2000);
+    });
+
+    test('SAVE10: 書籍のみならエラー', () {
+      final cart = cartWith({book: 2});
+      expect(cart.applyCoupon('SAVE10'), contains('割引対象商品がありません'));
+    });
+
+    test('SAVE10: 適用後に条件を満たさなくなると割引0円', () {
+      final cart = cartWith({food: 3});
+      expect(cart.applyCoupon('SAVE10'), isNull);
+      expect(cart.discount, 300);
+      cart.decrement('F');
+      expect(cart.couponResult!.isValid, isFalse);
+      expect(cart.discount, 0);
+      expect(cart.finalPrice, 2000);
+    });
+
+    test('WELCOME500: 500円引き、2回目は利用不可', () {
+      final cart = cartWith({food: 1});
+      expect(cart.applyCoupon('WELCOME500'), isNull);
+      expect(cart.discount, 500);
+      expect(cart.finalPrice, 500);
+      cart.removeCoupon();
+      expect(cart.applyCoupon('WELCOME500'), contains('初回利用時のみ'));
+      expect(cart.discount, 0);
+    });
+
+    test('無効なコード・空入力はエラー', () {
+      final cart = cartWith({food: 1});
+      expect(cart.applyCoupon('FOO'), contains('無効なクーポンコード'));
+      expect(cart.applyCoupon('  '), contains('入力してください'));
+    });
+  });
+
   testWidgets('一覧→詳細→カート追加→カートで数量変更・削除', (tester) async {
     await tester.pumpWidget(ShopApp(cart: Cart()));
 

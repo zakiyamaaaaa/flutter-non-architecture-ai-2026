@@ -14,31 +14,207 @@ class CartScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('カート')),
-      body:
-          cart.isEmpty
-              ? const Center(child: Text('カートに商品がありません'))
-              : ListView.separated(
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder:
-                    (context, index) =>
-                        _CartItemTile(cart: cart, item: items[index]),
+      // 下部パネルを body 内に置き、キーボード表示時もクーポン入力欄が隠れないようにする。
+      body: Column(
+        children: [
+          Expanded(
+            child:
+                cart.isEmpty
+                    ? const Center(child: Text('カートに商品がありません'))
+                    : ListView.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder:
+                          (context, index) =>
+                              _CartItemTile(cart: cart, item: items[index]),
+                    ),
+          ),
+          const Divider(height: 1),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!cart.isEmpty) ...[
+                    _CouponSection(cart: cart),
+                    const SizedBox(height: 12),
+                  ],
+                  _PriceSummary(cart: cart),
+                ],
               ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// クーポンコードの入力・適用・解除。
+class _CouponSection extends StatefulWidget {
+  const _CouponSection({required this.cart});
+
+  final Cart cart;
+
+  @override
+  State<_CouponSection> createState() => _CouponSectionState();
+}
+
+class _CouponSectionState extends State<_CouponSection> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final error = widget.cart.applyCoupon(_controller.text);
+    setState(() => _error = error);
+    if (error == null) {
+      _controller.clear();
+      FocusScope.of(context).unfocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = widget.cart;
+    final coupon = cart.appliedCoupon;
+    final result = cart.couponResult;
+    final colors = Theme.of(context).colorScheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('coupon-input'),
+                controller: _controller,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _apply(),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                decoration: InputDecoration(
+                  labelText: 'クーポンコード',
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                  errorText: _error,
+                  errorMaxLines: 3,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _apply, child: const Text('適用')),
+          ],
+        ),
+        if (coupon != null && result != null) ...[
+          const SizedBox(height: 8),
+          Row(
             children: [
-              Text('合計（${cart.totalQuantity}点）'),
-              const Spacer(),
-              Text(
-                formatPrice(cart.totalPrice),
-                key: const Key('cart-total'),
-                style: Theme.of(context).textTheme.headlineSmall,
+              Icon(
+                result.isValid ? Icons.check_circle : Icons.error_outline,
+                size: 20,
+                color: result.isValid ? colors.primary : colors.error,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  result.isValid
+                      ? '${coupon.code} 適用中：${coupon.description}'
+                      : '${coupon.code} は現在のカート内容では利用できません：'
+                          '${result.error}',
+                  key: const Key('coupon-status'),
+                  style: TextStyle(color: result.isValid ? null : colors.error),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  cart.removeCoupon();
+                  setState(() => _error = null);
+                },
+                child: const Text('解除'),
               ),
             ],
           ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 割引前金額・割引額・最終支払金額の表示。
+class _PriceSummary extends StatelessWidget {
+  const _PriceSummary({required this.cart});
+
+  final Cart cart;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _SummaryRow(
+          label: '小計（${cart.totalQuantity}点・割引前）',
+          value: formatPrice(cart.totalPrice),
+          valueKey: const Key('cart-subtotal'),
         ),
+        _SummaryRow(
+          label: '割引',
+          value: formatPrice(-cart.discount),
+          valueKey: const Key('cart-discount'),
+          valueStyle:
+              cart.discount > 0
+                  ? TextStyle(color: Theme.of(context).colorScheme.error)
+                  : null,
+        ),
+        const Divider(),
+        _SummaryRow(
+          label: 'お支払い金額',
+          value: formatPrice(cart.finalPrice),
+          valueKey: const Key('cart-total'),
+          valueStyle: textTheme.headlineSmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    required this.valueKey,
+    this.valueStyle,
+  });
+
+  final String label;
+  final String value;
+  final Key valueKey;
+  final TextStyle? valueStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Text(label),
+          const Spacer(),
+          Text(value, key: valueKey, style: valueStyle),
+        ],
       ),
     );
   }

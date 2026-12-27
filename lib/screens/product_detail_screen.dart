@@ -4,6 +4,7 @@ import '../cart/cart.dart';
 import '../models/product.dart';
 import '../utils/format.dart';
 import '../widgets/cart_icon_button.dart';
+import '../widgets/favorite_button.dart';
 
 /// 商品詳細画面。
 class ProductDetailScreen extends StatelessWidget {
@@ -21,7 +22,7 @@ class ProductDetailScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('商品詳細'),
-        actions: const [CartIconButton()],
+        actions: [FavoriteButton(product: product), const CartIconButton()],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

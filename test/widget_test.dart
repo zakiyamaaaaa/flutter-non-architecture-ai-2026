@@ -3,7 +3,9 @@ import 'package:flutter_non_architecture_ai/cart/cart.dart';
 import 'package:flutter_non_architecture_ai/main.dart';
 import 'package:flutter_non_architecture_ai/models/product.dart';
 import 'package:flutter_non_architecture_ai/utils/format.dart';
+import 'package:flutter_non_architecture_ai/wishlist/wishlist.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('formatPrice', () {
@@ -115,7 +117,12 @@ void main() {
   });
 
   testWidgets('一覧→詳細→カート追加→カートで数量変更・削除', (tester) async {
-    await tester.pumpWidget(ShopApp(cart: Cart()));
+    await tester.pumpWidget(
+      ShopApp(
+        cart: Cart(),
+        wishlist: Wishlist(storage: InMemoryWishlistStorage()),
+      ),
+    );
 
     // モックAPIの1秒遅延中はローディング表示。
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -148,5 +155,94 @@ void main() {
     await tester.pump();
     expect(find.text('カートに商品がありません'), findsOneWidget);
     expect(total().data, '¥0');
+  });
+
+  group('Wishlist', () {
+    test('登録・解除を切り替え、変更のたびに保存する', () async {
+      final storage = InMemoryWishlistStorage();
+      final wishlist = Wishlist(storage: storage);
+      var notified = 0;
+      wishlist.addListener(() => notified++);
+
+      expect(wishlist.toggle('A'), isTrue);
+      expect(wishlist.toggle('B'), isTrue);
+      expect(wishlist.contains('A'), isTrue);
+      expect(wishlist.productIds, ['B', 'A']); // 新しい順
+      await Future<void>.delayed(Duration.zero);
+      expect(storage.savedIds, ['A', 'B']);
+
+      expect(wishlist.toggle('A'), isFalse);
+      expect(wishlist.contains('A'), isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(storage.savedIds, ['B']);
+      expect(notified, 3);
+    });
+
+    test('保存済みの状態を復元できる（再起動相当）', () async {
+      final storage = InMemoryWishlistStorage();
+      Wishlist(storage: storage).toggle('P001');
+      await Future<void>.delayed(Duration.zero);
+
+      final restored = await Wishlist.load(storage);
+      expect(restored.contains('P001'), isTrue);
+      expect(restored.count, 1);
+    });
+
+    test('SharedPreferences に保存・復元できる', () async {
+      SharedPreferences.setMockInitialValues({});
+      const storage = SharedPreferencesWishlistStorage();
+      await storage.save(['P002', 'P005']);
+      expect(await storage.load(), ['P002', 'P005']);
+    });
+  });
+
+  testWidgets('一覧・詳細・お気に入り一覧でお気に入り状態が同期する', (tester) async {
+    final wishlist = Wishlist(storage: InMemoryWishlistStorage());
+    await tester.pumpWidget(ShopApp(cart: Cart(), wishlist: wishlist));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    IconButton heart() =>
+        tester.widget<IconButton>(find.byKey(const Key('favorite-P001')).last);
+
+    // 一覧で登録 → バッジ表示。
+    await tester.tap(find.byKey(const Key('favorite-P001')));
+    await tester.pump();
+    expect(heart().isSelected, isTrue);
+    expect(wishlist.contains('P001'), isTrue);
+
+    // 詳細でも登録済みとして表示され、解除すると一覧にも反映される。
+    await tester.tap(find.text('ワイヤレスイヤホン'));
+    await tester.pumpAndSettle();
+    expect(heart().isSelected, isTrue);
+    await tester.tap(find.byKey(const Key('favorite-P001')).last);
+    await tester.pump();
+    expect(heart().isSelected, isFalse);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(heart().isSelected, isFalse);
+
+    // 詳細で再登録 → お気に入り一覧に表示される。
+    await tester.tap(find.text('ワイヤレスイヤホン'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('favorite-P001')).last);
+    await tester.pump();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('お気に入り一覧'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('お気に入り'), findsOneWidget);
+    expect(find.text('ワイヤレスイヤホン'), findsOneWidget);
+    expect(find.text('電気ケトル 1.0L'), findsNothing);
+
+    // お気に入り一覧で解除 → 一覧から消え、戻った商品一覧でも未登録になる。
+    await tester.tap(find.byKey(const Key('favorite-P001')).last);
+    await tester.pump();
+    expect(find.text('お気に入りに登録した商品はありません'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(heart().isSelected, isFalse);
   });
 }

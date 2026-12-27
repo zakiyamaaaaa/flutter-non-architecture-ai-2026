@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../api/mock_product_api.dart';
 import '../models/product.dart';
-import '../utils/format.dart';
 import '../widgets/cart_icon_button.dart';
-import 'product_detail_screen.dart';
+import '../widgets/product_tile.dart';
+import '../widgets/wishlist_icon_button.dart';
 
 /// 商品一覧画面。
 class ProductListScreen extends StatefulWidget {
@@ -34,7 +34,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('商品一覧'),
-        actions: const [CartIconButton()],
+        actions: const [WishlistIconButton(), CartIconButton()],
       ),
       body: FutureBuilder<List<Product>>(
         future: _productsFuture,
@@ -64,44 +64,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
               itemCount: products.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder:
-                  (context, index) => _ProductTile(product: products[index]),
+                  (context, index) => ProductTile(product: products[index]),
             ),
           );
         },
       ),
-    );
-  }
-}
-
-class _ProductTile extends StatelessWidget {
-  const _ProductTile({required this.product});
-
-  final Product product;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListTile(
-      leading: CircleAvatar(child: Text(product.category.label)),
-      title: Text(product.name),
-      subtitle: Text(
-        '${product.id}・${product.category.label}・'
-        '${product.isInStock ? '在庫 ${product.stock}' : '在庫切れ'}',
-        style:
-            product.isInStock
-                ? null
-                : TextStyle(color: theme.colorScheme.error),
-      ),
-      trailing: Text(
-        formatPrice(product.price),
-        style: theme.textTheme.titleMedium,
-      ),
-      onTap:
-          () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ProductDetailScreen(product: product),
-            ),
-          ),
     );
   }
 }

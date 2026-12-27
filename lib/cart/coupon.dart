@@ -41,11 +41,11 @@ sealed class Coupon {
   CouponResult evaluate(List<CartItem> items);
 }
 
-/// 合計 3,000円以上で 10% 割引（「書籍」カテゴリは割引対象外）。
+/// 合計 5,000円以上で 10% 割引（「書籍」カテゴリは割引対象外）。
 class Save10Coupon extends Coupon {
   const Save10Coupon() : super('SAVE10');
 
-  static const int minimumTotal = 3000;
+  static const int minimumTotal = 5000;
   static const int percent = 10;
   static const Set<ProductCategory> excludedCategories = {ProductCategory.book};
 

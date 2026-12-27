@@ -70,33 +70,59 @@ void main() {
       return cart;
     }
 
-    test('SAVE10: 3,000円以上で書籍以外を10%割引', () {
-      final cart = cartWith({food: 2, book: 1}); // 2,000 + 1,500 = 3,500
-      expect(cart.applyCoupon(' save10 '), isNull);
-      expect(cart.discount, 200);
-      expect(cart.finalPrice, 3300);
-    });
-
-    test('SAVE10: 3,000円未満はエラー', () {
-      final cart = cartWith({food: 2});
-      expect(cart.applyCoupon('SAVE10'), contains('¥3,000以上'));
+    test('SAVE10: 5,000円未満はエラー（境界値 4,999円）', () {
+      const item4999 = Product(
+        id: 'F4999',
+        name: '4,999円の食品',
+        price: 4999,
+        category: ProductCategory.food,
+        stock: 1,
+      );
+      final cart = cartWith({item4999: 1});
+      expect(
+        cart.applyCoupon('SAVE10'),
+        'SAVE10はカートの合計金額が¥5,000以上の場合に利用できます（現在 ¥4,999）',
+      );
       expect(cart.appliedCoupon, isNull);
-      expect(cart.finalPrice, 2000);
+      expect(cart.discount, 0);
+      expect(cart.finalPrice, 4999);
     });
 
-    test('SAVE10: 書籍のみならエラー', () {
-      final cart = cartWith({book: 2});
+    test('SAVE10: 5,000円以上で10%割引（境界値 5,000円）', () {
+      final cart = cartWith({food: 5});
+      expect(cart.applyCoupon('SAVE10'), isNull);
+      expect(cart.discount, 500);
+      expect(cart.finalPrice, 4500);
+    });
+
+    test('SAVE10: 書籍は合計金額には含むが割引対象外', () {
+      final cart = cartWith({food: 2, book: 2}); // 2,000 + 3,000 = 5,000
+      expect(cart.applyCoupon('SAVE10'), isNull);
+      expect(cart.discount, 200);
+      expect(cart.finalPrice, 4800);
+    });
+
+    test('SAVE10: 書籍のみなら5,000円以上でもエラー', () {
+      final cart = cartWith({book: 4}); // 6,000
       expect(cart.applyCoupon('SAVE10'), contains('割引対象商品がありません'));
+      expect(cart.appliedCoupon, isNull);
+      expect(cart.discount, 0);
     });
 
     test('SAVE10: 適用後に条件を満たさなくなると割引0円', () {
-      final cart = cartWith({food: 3});
+      final cart = cartWith({food: 5});
       expect(cart.applyCoupon('SAVE10'), isNull);
-      expect(cart.discount, 300);
+      expect(cart.discount, 500);
       cart.decrement('F');
       expect(cart.couponResult!.isValid, isFalse);
       expect(cart.discount, 0);
-      expect(cart.finalPrice, 2000);
+      expect(cart.finalPrice, 4000);
+    });
+
+    test('コードの前後の空白と大文字・小文字の違いは無視する', () {
+      final cart = cartWith({food: 5});
+      expect(cart.applyCoupon(' save10 '), isNull);
+      expect(cart.appliedCoupon!.code, 'SAVE10');
     });
 
     test('WELCOME500: 500円引き、2回目は利用不可', () {
@@ -106,13 +132,17 @@ void main() {
       expect(cart.finalPrice, 500);
       cart.removeCoupon();
       expect(cart.applyCoupon('WELCOME500'), contains('初回利用時のみ'));
+      expect(cart.appliedCoupon, isNull);
       expect(cart.discount, 0);
+      expect(cart.finalPrice, 1000);
     });
 
     test('無効なコード・空入力はエラー', () {
       final cart = cartWith({food: 1});
       expect(cart.applyCoupon('FOO'), contains('無効なクーポンコード'));
       expect(cart.applyCoupon('  '), contains('入力してください'));
+      expect(cart.appliedCoupon, isNull);
+      expect(cart.finalPrice, 1000);
     });
   });
 
